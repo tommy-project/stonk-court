@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STONK COURT — The People's Court for Tokenized Stocks</title>
+  <meta name="description" content="STONK COURT: every day one tokenized stock goes on trial. The community votes MOON (not guilty) or DOOM (guilty) onchain on Base Sepolia.">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/ethers@6/dist/ethers.umd.min.js"></script>
+  <script src="config.js"></script>
+</head>
+<body>
+
+  <header>
+    <div class="wrap header-inner">
+      <div class="brand">
+        <h1><svg class="gavel" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7l-2.5 6a2.8 2.8 0 0 0 5 0L5 7z"/><path d="M19 7l-2.5 6a2.8 2.8 0 0 0 5 0L19 7z"/><path d="M8 21h8"/></svg>STONK COURT</h1>
+        <p>The People's Court for Tokenized Stocks</p>
+      </div>
+      <div class="header-actions">
+        <span class="network-badge"><span class="dot"></span>Base Sepolia (testnet)</span>
+        <button id="connectBtn" class="btn btn-gold" type="button">Connect Wallet</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+
+    <!-- Today's trial -->
+    <section class="hero" id="hero">
+      <p class="eyebrow">Court is in session &middot; Trial of the day</p>
+      <h2 id="heroTitle">THE PEOPLE <span class="vs">vs</span> <span class="ticker">$&mdash;</span></h2>
+      <p class="company" id="heroCompany">Loading the docket&hellip;</p>
+      <p class="charge" id="heroCharge"></p>
+
+      <div class="countdown" id="countdown" aria-label="Time left to vote">
+        <div class="cd-box"><div class="cd-num" id="cdDays">--</div><div class="cd-label">Days</div></div>
+        <div class="cd-box"><div class="cd-num" id="cdHours">--</div><div class="cd-label">Hours</div></div>
+        <div class="cd-box"><div class="cd-num" id="cdMins">--</div><div class="cd-label">Mins</div></div>
+        <div class="cd-box"><div class="cd-num" id="cdSecs">--</div><div class="cd-label">Secs</div></div>
+        <span class="countdown-note" id="countdownNote">until the verdict</span>
+      </div>
+
+      <div class="vote-row">
+        <button id="voteMoonBtn" class="vote-btn vote-moon" type="button">
+          <span class="vb-title">MOON</span>
+          <span class="vb-sub">Not guilty &mdash; send it higher</span>
+        </button>
+        <button id="voteDoomBtn" class="vote-btn vote-doom" type="button">
+          <span class="vb-title">DOOM</span>
+          <span class="vb-sub">Guilty &mdash; it is cooked</span>
+        </button>
+      </div>
+
+      <div id="voteStatus" class="vote-status" role="status"></div>
+      <div id="txStatus" class="tx-status"></div>
+
+      <div id="walletNotice" class="wallet-notice" role="status"></div>
+
+      <!-- Live results -->
+      <div class="results">
+        <div class="results-head">
+          <h3>Live Verdict</h3>
+          <span class="total" id="totalVotes">0 votes cast</span>
+        </div>
+        <div class="vote-bar" role="img" aria-label="Vote split between MOON and DOOM">
+          <div class="seg-moon" id="barMoon" style="width: 50%"></div>
+          <div class="seg-doom" id="barDoom" style="width: 50%"></div>
+        </div>
+        <div class="vote-labels">
+          <span class="moon-l" id="labelMoon">MOON 0% (0)</span>
+          <span class="doom-l" id="labelDoom">DOOM 0% (0)</span>
+        </div>
+        <div class="refresh-row">
+          <button id="refreshBtn" class="btn btn-ghost" type="button">Refresh results</button>
+          <span class="last-updated" id="lastUpdated"></span>
+        </div>
+      </div>
+
+      <div id="previewBanner" class="preview-banner" hidden>
+        Preview data &mdash; live results appear once the contract is deployed.
+        These trials are sample data, not onchain votes.
+      </div>
+    </section>
+
+    <!-- Docket -->
+    <section class="block" id="docketSection">
+      <h3>The Docket</h3>
+      <p class="section-sub">Every trial on the books. Live trials are open for voting; closed trials stand as judged.</p>
+      <div class="docket" id="docket"></div>
+    </section>
+
+    <!-- Court Records (analytics) -->
+    <section class="block" id="analyticsSection">
+      <h3>Court Records</h3>
+      <p class="section-sub">Analytics computed from onchain <code>Voted</code> events — total volume, unique holders of a verdict, and daily / weekly activity. <span id="analyticsNote">Preview data — live metrics appear once the contract is deployed.</span></p>
+      <div class="metrics">
+        <div class="metric"><div class="metric-num" id="anTotalVotes">—</div><div class="metric-label">Total Votes</div></div>
+        <div class="metric"><div class="metric-num" id="anUniqueVoters">—</div><div class="metric-label">Unique Voters</div></div>
+        <div class="metric"><div class="metric-num" id="anDAU">—</div><div class="metric-label">DAU (unique voters today, UTC)</div></div>
+        <div class="metric"><div class="metric-num" id="anWAU">—</div><div class="metric-label">WAU (unique voters, last 7 days, UTC)</div></div>
+        <div class="metric"><div class="metric-num" id="anAvgTx">—</div><div class="metric-label">Avg Tx per User</div></div>
+        <div class="metric"><div class="metric-num" id="anTotalTrials">—</div><div class="metric-label">Total Trials</div></div>
+        <div class="metric"><div class="metric-num" id="anGavelDistributed">—</div><div class="metric-label">Total GAVEL Distributed</div></div>
+      </div>
+      <p class="analytics-link" id="analyticsLink">Contract not deployed yet — the BaseScan link appears here once it is live.</p>
+    </section>
+
+    <!-- GAVEL Rewards -->
+    <section class="block" id="gavelSection">
+      <h3>GAVEL Rewards</h3>
+      <p class="section-sub">The court's own testnet meme token. Vote, win the verdict, earn $GAVEL. Testnet only — no real value.</p>
+      <div class="gavel-panel">
+        <div class="gavel-row">
+          <span class="gavel-key">Token</span>
+          <span class="gavel-val" id="gavelTokenAddr">not deployed yet</span>
+        </div>
+        <div class="gavel-row">
+          <span class="gavel-key">Your balance</span>
+          <span class="gavel-val" id="gavelBalance">—</span>
+        </div>
+        <div class="gavel-actions">
+          <button id="claimDailyBtn" class="btn btn-gold" type="button" disabled>Claim daily 10 GAVEL</button>
+        </div>
+        <p class="gavel-how">How rewards work: every connected wallet can claim 10 GAVEL once a day, and every correct vote — voting MOON or DOOM on the side that wins a closed trial — earns a GAVEL reward for that trial. Rewards are paid by the distributor contract on Base Sepolia testnet.</p>
+        <div id="claimCorrectList" class="claim-list"></div>
+        <div id="gavelNotice" class="gavel-notice">Live after token deploy — the $GAVEL token and distributor contracts are not deployed yet, so claims are disabled. This panel shows how rewards will work.</div>
+        <div id="gavelStatus" class="tx-status"></div>
+      </div>
+    </section>
+
+    <!-- Leaderboard -->
+    <section class="block" id="leaderboardSection">
+      <h3>Top Jurors</h3>
+      <p class="section-sub">The most active jurors on the record, ranked by votes cast onchain.</p>
+      <div class="leaderboard" id="leaderboard">
+        <div class="lb-empty">Loading juror records&hellip;</div>
+      </div>
+    </section>
+
+    <!-- Streak -->
+    <section class="block" id="streakSection">
+      <h3>Your Streak</h3>
+      <p class="section-sub">Vote every day to keep the streak alive. Miss a day and the court resets it.</p>
+      <div class="streak-box">
+        <div class="streak-num" id="streakNum">0</div>
+        <div class="streak-text" id="streakText"><strong>Your streak: 0 days.</strong> Cast your first vote to start the count.</div>
+      </div>
+    </section>
+
+    <!-- How to play -->
+    <section class="block" id="howSection">
+      <h3>How to Play</h3>
+      <p class="section-sub">Four steps. No real money, ever &mdash; this is Base Sepolia testnet.</p>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">01</div>
+          <h4>Connect wallet</h4>
+          <p>Connect a wallet such as MetaMask, switched to Base Sepolia testnet.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">02</div>
+          <h4>Pick a trial</h4>
+          <p>Each day one tokenized stock stands accused. Read the charge, check the evidence.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">03</div>
+          <h4>Vote MOON or DOOM</h4>
+          <p>MOON means not guilty &mdash; the stock flies. DOOM means guilty &mdash; it is cooked.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">04</div>
+          <h4>Come back daily</h4>
+          <p>New trial, new verdict, every day. Vote daily to keep your streak alive.</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="wrap foot-inner">
+      <div class="foot-brand">STONK COURT</div>
+      <p>Built on Base Sepolia testnet &mdash; votes are free testnet transactions, no real money.</p>
+      <p id="contractLine">Contract: not deployed yet &mdash; preview mode.</p>
+      <p>STONK COURT &mdash; Meme and Community Economies track, Base Stocks Maxxing Builder Quest 2026.</p>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
