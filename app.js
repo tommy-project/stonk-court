@@ -377,10 +377,21 @@
     }
   }
 
-  // Disconnect: revoke the site's wallet permission (MetaMask honors
-  // wallet_revokePermissions, EIP-2255) and clear local state. Falls
-  // back to a local-only disconnect on wallets that do not support it.
+  // Disconnect: clear local state FIRST so the button always responds
+  // immediately, then revoke the site's wallet permission in the
+  // background (MetaMask honors wallet_revokePermissions, EIP-2255).
+  // The old order awaited the revoke first; on MetaMask Mobile that
+  // request can sit on a confirmation prompt, which left the button
+  // looking dead. If the revoke is dismissed or unsupported, the site
+  // stays locally disconnected (no auto-reconnect on load).
   async function disconnectWallet() {
+    userAddress = null;
+    el.connectBtn.textContent = "Connect Wallet";
+    el.disconnectBtn.classList.add("hidden");
+    refreshUserVote();
+    refreshGavelBalance();
+    renderClaimCorrectList();
+    toast("Wallet disconnected.");
     try {
       if (window.ethereum && window.ethereum.request) {
         await window.ethereum.request({
@@ -391,13 +402,6 @@
     } catch (err) {
       console.warn("Revoke permissions unsupported, local disconnect only:", err);
     }
-    userAddress = null;
-    el.connectBtn.textContent = "Connect Wallet";
-    el.disconnectBtn.classList.add("hidden");
-    refreshUserVote();
-    refreshGavelBalance();
-    renderClaimCorrectList();
-    toast("Wallet disconnected.");
   }
 
   async function switchToBaseSepolia() {
