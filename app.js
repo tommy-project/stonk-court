@@ -93,6 +93,7 @@
   function $(id) { return document.getElementById(id); }
   var el = {
     connectBtn: $("connectBtn"),
+    disconnectBtn: $("disconnectBtn"),
     heroTitle: $("heroTitle"),
     heroCompany: $("heroCompany"),
     heroCharge: $("heroCharge"),
@@ -362,6 +363,7 @@
         if (!switched) return null;
       }
       el.connectBtn.textContent = shortAddr(userAddress);
+      el.disconnectBtn.classList.remove("hidden");
       hideWalletNotice();
       toast("Wallet connected: " + shortAddr(userAddress));
       refreshUserVote();
@@ -373,6 +375,29 @@
       toast("Wallet connection failed: " + (err && err.message ? err.message : err));
       return null;
     }
+  }
+
+  // Disconnect: revoke the site's wallet permission (MetaMask honors
+  // wallet_revokePermissions, EIP-2255) and clear local state. Falls
+  // back to a local-only disconnect on wallets that do not support it.
+  async function disconnectWallet() {
+    try {
+      if (window.ethereum && window.ethereum.request) {
+        await window.ethereum.request({
+          method: "wallet_revokePermissions",
+          params: [{ eth_accounts: {} }]
+        });
+      }
+    } catch (err) {
+      console.warn("Revoke permissions unsupported, local disconnect only:", err);
+    }
+    userAddress = null;
+    el.connectBtn.textContent = "Connect Wallet";
+    el.disconnectBtn.classList.add("hidden");
+    refreshUserVote();
+    refreshGavelBalance();
+    renderClaimCorrectList();
+    toast("Wallet disconnected.");
   }
 
   async function switchToBaseSepolia() {
@@ -929,6 +954,7 @@
     if (!initProviders()) return;
 
     el.connectBtn.addEventListener("click", connectWallet);
+    el.disconnectBtn.addEventListener("click", disconnectWallet);
     el.claimDailyBtn.addEventListener("click", claimDaily);
     el.voteMoonBtn.addEventListener("click", function () {
       if (heroTrial) castVote(heroTrial.id, true, el.voteMoonBtn);
@@ -952,6 +978,7 @@
       window.ethereum.on("accountsChanged", function (accs) {
         userAddress = accs && accs.length > 0 ? accs[0] : null;
         el.connectBtn.textContent = userAddress ? shortAddr(userAddress) : "Connect Wallet";
+        el.disconnectBtn.classList.toggle("hidden", !userAddress);
         refreshUserVote();
         refreshGavelBalance();
         renderClaimCorrectList();

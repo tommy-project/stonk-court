@@ -126,6 +126,8 @@ header {
 }
 .btn-ghost:hover { border-color: var(--gold); color: var(--gold-bright); }
 
+.hidden { display: none !important; }
+
 /* ---------- Hero / today's trial ---------- */
 .hero { padding: 44px 0 8px; }
 .eyebrow {
