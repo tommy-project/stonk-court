@@ -27,6 +27,12 @@ const CONFIG = {
 
   // Base Sepolia testnet — public RPC, no API key needed.
   RPC_URL: "https://sepolia.base.org",
+  // Event-log scans (Court Records + leaderboard) use this RPC instead:
+  // publicnode allows 50,000-block eth_getLogs windows and sends CORS
+  // headers (access-control-allow-origin: *), so browsers can call it
+  // directly. sepolia.base.org caps eth_getLogs at 200 blocks, which
+  // made the scan 6,346 sequential calls and froze the page (12 Des 2026).
+  LOG_RPC_URL: "https://base-sepolia-rpc.publicnode.com",
   CHAIN_ID: 84532,
   CHAIN_NAME: "Base Sepolia",
   EXPLORER_URL: "https://sepolia.basescan.org",

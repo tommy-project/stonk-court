@@ -167,6 +167,14 @@
       return false;
     }
     readProvider = new ethers.JsonRpcProvider(CONFIG.RPC_URL, CONFIG.CHAIN_ID);
+    if (CONFIG.LOG_RPC_URL) {
+      try {
+        logsProvider = new ethers.JsonRpcProvider(CONFIG.LOG_RPC_URL, CONFIG.CHAIN_ID);
+      } catch (err) {
+        console.warn("Log RPC unavailable, scans use the main RPC:", err);
+        logsProvider = null;
+      }
+    }
     if (isDeployed) {
       readContract = new ethers.Contract(CONFIG.CONTRACT_ADDRESS, CONFIG.CONTRACT_ABI, readProvider);
     }
@@ -498,20 +506,26 @@
   // Block timestamps come from eth_getBlockByNumber (one RPC call per
   // distinct block that contains a vote).
   //
-  // RPC LIMIT: the public Base Sepolia RPC (sepolia.base.org) rejects
-  // eth_getLogs over more than 200 blocks ("eth_getLogs is limited to a
-  // 200 range"). A single fromBlock: 0 .. latest call therefore fails
-  // as soon as the chain grows past 200 blocks, which broke Court
-  // Records and the leaderboard in live mode. Fix: scan only from the
-  // StonkCourt deploy block (no Voted event can exist before it) in
-  // 200-block windows. If a window is ever rejected anyway (stricter
-  // limit), it is split in half and retried, down to a single block.
+  // RPC LIMIT (the Dec 12 freeze): the public Base Sepolia RPC
+  // (sepolia.base.org) rejects eth_getLogs over more than 200 blocks
+  // ("eth_getLogs is limited to a 200 range"). Scanning from the deploy
+  // block to latest in 200-block windows meant 6,346 sequential calls
+  // (x2: analytics + leaderboard), which never finished and froze the
+  // page on phones. Fix: scan on the dedicated log RPC
+  // (CONFIG.LOG_RPC_URL, publicnode) which allows 50,000-block windows
+  // and sends CORS headers, so the same scan is ~26 calls, fetched in
+  // parallel batches of 8. The result is cached in memory so the two
+  // callers share one scan per page load. If the log RPC fails, fall
+  // back to the old 200-block scan on the main RPC.
   var DEPLOY_BLOCK = 69260171; // StonkCourt deploy, tx 0xbc4d9aef772f0501017be7e91e305b261d44ab65776a84e887805cbb6614d1af
-  var LOG_RANGE = 200; // max blocks per eth_getLogs call on sepolia.base.org
-  async function getLogsInRange(fromBlock, toBlock, topic) {
+  var LOG_RANGE_FAST = 50000; // max blocks per eth_getLogs call on the log RPC
+  var LOG_RANGE = 200; // max blocks per eth_getLogs call on sepolia.base.org (fallback)
+  var logsProvider = null; // set in initProviders() when CONFIG.LOG_RPC_URL exists
+  var votedEventsCache = null; // in-memory cache: one scan per page load
+  async function getLogsInRange(provider, fromBlock, toBlock, topic) {
     // Fetch one window; on range-limit rejection, split and retry.
     try {
-      return await readProvider.getLogs({
+      return await provider.getLogs({
         address: CONFIG.CONTRACT_ADDRESS,
         topics: [topic],
         fromBlock: fromBlock,
@@ -520,23 +534,30 @@
     } catch (err) {
       if (toBlock - fromBlock <= 0) throw err; // single block still failed
       var mid = Math.floor((fromBlock + toBlock) / 2);
-      var left = await getLogsInRange(fromBlock, mid, topic);
-      var right = await getLogsInRange(mid + 1, toBlock, topic);
+      var left = await getLogsInRange(provider, fromBlock, mid, topic);
+      var right = await getLogsInRange(provider, mid + 1, toBlock, topic);
       return left.concat(right);
     }
   }
-  async function fetchVotedEvents() {
-    if (!isDeployed) return null;
+  async function scanVotedEvents(provider, range) {
     var iface = new ethers.Interface(CONFIG.CONTRACT_ABI);
     var topic = iface.getEvent("Voted").topicHash;
     var latest = await readProvider.getBlockNumber();
-    var logs = [];
+    var windows = [];
     var from = DEPLOY_BLOCK;
     while (from <= latest) {
-      var to = Math.min(from + LOG_RANGE - 1, latest);
-      var chunk = await getLogsInRange(from, to, topic);
-      logs = logs.concat(chunk);
+      var to = Math.min(from + range - 1, latest);
+      windows.push([from, to]);
       from = to + 1;
+    }
+    var logs = [];
+    var BATCH = 8; // parallel windows per round
+    for (var w = 0; w < windows.length; w += BATCH) {
+      var batch = windows.slice(w, w + BATCH).map(function (win) {
+        return getLogsInRange(provider, win[0], win[1], topic);
+      });
+      var parts = await Promise.all(batch);
+      parts.forEach(function (chunk) { logs = logs.concat(chunk); });
     }
     var blockNums = [];
     logs.forEach(function (log) {
@@ -557,6 +578,23 @@
         timestamp: blockTs[log.blockNumber] || 0
       };
     });
+  }
+  async function fetchVotedEvents() {
+    if (!isDeployed) return null;
+    if (votedEventsCache) return votedEventsCache;
+    var events;
+    if (logsProvider) {
+      try {
+        events = await scanVotedEvents(logsProvider, LOG_RANGE_FAST);
+      } catch (err) {
+        console.warn("Fast log scan failed, falling back to Base Sepolia RPC:", err);
+        events = await scanVotedEvents(readProvider, LOG_RANGE);
+      }
+    } else {
+      events = await scanVotedEvents(readProvider, LOG_RANGE);
+    }
+    votedEventsCache = events;
+    return events;
   }
 
   // ---------- Leaderboard (onchain Voted events) ----------
