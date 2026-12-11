@@ -944,17 +944,11 @@
       toast("Results refreshed.");
     });
 
-    // Auto-reconnect if the user already authorized this site.
+    // Wallet events only — no silent auto-reconnect on load.
+    // (Dec 12: removed the eth_accounts auto-reconnect that ran on every
+    // page load; silent wallet probing on mount is a pattern MetaMask's
+    // phishing heuristics flag. The user connects by tapping the button.)
     if (typeof window.ethereum !== "undefined") {
-      try {
-        var accounts = await window.ethereum.request({ method: "eth_accounts" });
-        if (accounts && accounts.length > 0) {
-          userAddress = accounts[0];
-          el.connectBtn.textContent = shortAddr(userAddress);
-          refreshGavelBalance();
-          renderClaimCorrectList();
-        }
-      } catch (err) { /* silent — user can connect manually */ }
       window.ethereum.on("accountsChanged", function (accs) {
         userAddress = accs && accs.length > 0 ? accs[0] : null;
         el.connectBtn.textContent = userAddress ? shortAddr(userAddress) : "Connect Wallet";
